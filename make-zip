@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Packs this folder into Stellar Gun.zip, with the original game, unpacked, in the folder Game,
+# for playing on another computer of yours:
+#   ./make-zip "Stellar Gun.7z"|Game [FOLDER FOR THE ZIP]
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+title="Stellar Gun"
+[ "$#" -ge 1 ] || { echo 'Usage: ./make-zip "Stellar Gun.7z"|Game [FOLDER]' >&2; exit 2; }
+from="$(realpath "$1")"
+to="$(realpath -m "${2:-$here/dist}")"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/zip/Game" "$work/zip/nix"
+
+if [ -f "$from" ]; then
+  7z x -y -bso0 -bsp0 -o"$work/files" "$from"
+  from="$work/files"
+fi
+
+# Only these files, unchanged; nothing else ends up in there by accident.
+add() { # SHA-256 NAME
+  if [ "$(sha256sum < "$from/$2" | cut -d' ' -f1)" != "$1" ]; then echo "make-zip: $2 is not the original file" >&2; exit 1; fi
+  mkdir -p "$(dirname "$work/zip/Game/$2")"
+  cp "$from/$2" "$work/zip/Game/$2"
+}
+add b374f037e4b6ac767041966f5553c1fc59c4a70f8941459f429782421a19bea7 "setup.exe"
+add 18520c3c7a9b8434c4eb8050d1e75bc2bfe6318a613b0caa0a7bfed1736f0d44 "setup.bin"
+add 52f730b8a18a71c8518bf383182586be37f9a3db47ac64877c9495a26ad99a55 "stellargun11.dat"
+chmod -R u+rwX,go+rX "$work/zip/Game"
+
+cd "$here"
+cp README.md LICENSE stellar-gun icon.png package.nix flake.nix flake.lock make-zip "$work/zip/"
+cp nix/module.nix "$work/zip/nix/"
+mkdir -p "$to"
+rm -f "$to/$title.zip"
+(cd "$work/zip" && zip -qr9 "$to/$title.zip" .)
+echo "$to/$title.zip"
